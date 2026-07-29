@@ -10,6 +10,7 @@ import org.acme.dto.response.FlightResponse;
 import org.acme.entity.Flight;
 import org.acme.exception.FlightException;
 import org.acme.mapper.FlightMapper;
+import org.acme.respository.BookingRepository;
 import org.acme.respository.FlightRepository;
 import org.hibernate.exception.ConstraintViolationException;
 
@@ -18,11 +19,15 @@ public class FlightService {
 
     private final FlightRepository flightRepository;
     private final FlightMapper flightMapper;
+    private final BookingRepository bookingRepository;
 
     @Inject
-    public FlightService(FlightRepository flightRepository, FlightMapper flightMapper) {
+    public FlightService(FlightRepository flightRepository,
+                         FlightMapper flightMapper,
+                         BookingRepository bookingRepository) {
         this.flightRepository = flightRepository;
         this.flightMapper = flightMapper;
+        this.bookingRepository = bookingRepository;
     }
 
     public FlightResponse getFlightById(String id) {
@@ -96,7 +101,11 @@ public class FlightService {
                     "Flight with id " + id + " was not found");
         }
 
-        // TODO Phase 1 follow-up: block deletion when the flight has active bookings.
+        if (bookingRepository.hasActiveBookingsForFlight(flight.getId())) {
+            throw new FlightException(Response.Status.CONFLICT.getStatusCode(),
+                    "Flight with id " + id + " has active bookings");
+        }
+
         flightRepository.delete(flight);
     }
 

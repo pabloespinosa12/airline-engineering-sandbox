@@ -5,6 +5,7 @@ import org.acme.dto.response.CustomerResponse;
 import org.acme.entity.Customer;
 import org.acme.exception.CustomerException;
 import org.acme.mapper.CustomerMapper;
+import org.acme.respository.BookingRepository;
 import org.acme.respository.CustomerRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,6 +27,9 @@ class CustomerServiceTest {
 
     @Mock
     CustomerMapper customerMapper;
+
+    @Mock
+    BookingRepository bookingRepository;
 
     @InjectMocks
     CustomerService customerService;
@@ -107,16 +111,31 @@ class CustomerServiceTest {
     }
 
     @Test
-    void deleteCustomerShouldDeleteAndFlushWhenCustomerExists() {
+    void deleteCustomerShouldDeleteWhenCustomerHasNoActiveBookings() {
         Customer managedCustomer = customer();
         when(customerRepository.findById(1L)).thenReturn(managedCustomer);
+        when(bookingRepository.hasActiveBookingsForCustomer(1L)).thenReturn(false);
 
         customerService.deleteCustomer("1");
 
         verify(customerRepository).findById(1L);
+        verify(bookingRepository).hasActiveBookingsForCustomer(1L);
         verify(customerRepository).delete(managedCustomer);
-        // No flush verification: delete does not need to force SQL early.
-        // Hibernate flushes at commit; business-layer checks prevent FK violations before reaching the DB.
+    }
+
+    @Test
+    void deleteCustomerShouldThrowConflictWhenCustomerHasActiveBookings() {
+        Customer managedCustomer = customer();
+        when(customerRepository.findById(1L)).thenReturn(managedCustomer);
+        when(bookingRepository.hasActiveBookingsForCustomer(1L)).thenReturn(true);
+
+        CustomerException exception = assertThrows(CustomerException.class,
+                () -> customerService.deleteCustomer("1"));
+
+        assertEquals(409, exception.getStatus());
+        assertEquals("Customer with id 1 has active bookings", exception.getDescription());
+        verify(customerRepository).findById(1L);
+        verify(bookingRepository).hasActiveBookingsForCustomer(1L);
     }
 
     private CustomerRequest customerRequest() {

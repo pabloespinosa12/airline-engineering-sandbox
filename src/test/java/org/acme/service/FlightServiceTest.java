@@ -6,6 +6,7 @@ import org.acme.dto.response.FlightResponse;
 import org.acme.entity.Flight;
 import org.acme.exception.FlightException;
 import org.acme.mapper.FlightMapper;
+import org.acme.respository.BookingRepository;
 import org.acme.respository.FlightRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +28,9 @@ class FlightServiceTest {
 
     @Mock
     FlightMapper flightMapper;
+
+    @Mock
+    BookingRepository bookingRepository;
 
     @InjectMocks
     FlightService flightService;
@@ -129,11 +133,28 @@ class FlightServiceTest {
     void deleteFlightShouldDeleteWhenFlightExists() {
         Flight managedFlight = flight();
         when(flightRepository.findById(1L)).thenReturn(managedFlight);
+        when(bookingRepository.hasActiveBookingsForFlight(1L)).thenReturn(false);
 
         flightService.deleteFlight("1");
 
         verify(flightRepository).findById(1L);
+        verify(bookingRepository).hasActiveBookingsForFlight(1L);
         verify(flightRepository).delete(managedFlight);
+    }
+
+    @Test
+    void deleteFlightShouldThrowConflictWhenFlightHasActiveBookings() {
+        Flight managedFlight = flight();
+        when(flightRepository.findById(1L)).thenReturn(managedFlight);
+        when(bookingRepository.hasActiveBookingsForFlight(1L)).thenReturn(true);
+
+        FlightException exception = assertThrows(FlightException.class,
+                () -> flightService.deleteFlight("1"));
+
+        assertEquals(409, exception.getStatus());
+        assertEquals("Flight with id 1 has active bookings", exception.getDescription());
+        verify(flightRepository).findById(1L);
+        verify(bookingRepository).hasActiveBookingsForFlight(1L);
     }
 
     private FlightRequest flightRequest() {

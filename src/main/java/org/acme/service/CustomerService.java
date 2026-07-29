@@ -10,6 +10,7 @@ import org.acme.dto.response.CustomerResponse;
 import org.acme.entity.Customer;
 import org.acme.exception.CustomerException;
 import org.acme.mapper.CustomerMapper;
+import org.acme.respository.BookingRepository;
 import org.acme.respository.CustomerRepository;
 import org.hibernate.exception.ConstraintViolationException;
 
@@ -18,11 +19,15 @@ public class CustomerService {
 
     private final CustomerRepository customerRepository;
     private final CustomerMapper customerMapper;
+    private final BookingRepository bookingRepository;
 
     @Inject
-    public CustomerService(CustomerRepository customerRepository, CustomerMapper customerMapper) {
+    public CustomerService(CustomerRepository customerRepository,
+                           CustomerMapper customerMapper,
+                           BookingRepository bookingRepository) {
         this.customerRepository = customerRepository;
         this.customerMapper = customerMapper;
+        this.bookingRepository = bookingRepository;
     }
 
     public CustomerResponse getCustomerById(String id){
@@ -93,10 +98,11 @@ public class CustomerService {
                     "Customer with id " + id + " was not found");
         }
 
-        // TODO Phase 1 follow-up: once bookings are modeled, validate that the customer has no
-        // active bookings before allowing the deletion. That service-layer check makes the FK
-        // constraint unreachable at the DB level, so no flush is needed here — unlike create/update
-        // where we flush to surface unique/not-null violations inside this transaction boundary.
+        if (bookingRepository.hasActiveBookingsForCustomer(customer.getId())) {
+            throw new CustomerException(Response.Status.CONFLICT.getStatusCode(),
+                    "Customer with id " + id + " has active bookings");
+        }
+
         customerRepository.delete(customer);
     }
 
